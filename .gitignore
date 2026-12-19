@@ -1,0 +1,13 @@
+# results made by running the tool
+hits.txt
+checked.txt
+
+# python
+__pycache__/
+*.pyc
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
