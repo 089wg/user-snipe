@@ -1,5 +1,6 @@
 # results made by running the tool
 hits.txt
+hits.csv
 checked.txt
 
 # python
