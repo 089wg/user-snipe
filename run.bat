@@ -3,8 +3,10 @@ rem Starts USER SNIPE. Finds Python, and offers to install it if it is missing.
 setlocal
 cd /d "%~dp0"
 
-where py >nul 2>nul && (py -3 roblox_sniper.py %* & goto :end)
-where python >nul 2>nul && (python roblox_sniper.py %* & goto :end)
+rem Test that Python really runs, not just that a "py" or "python" file exists
+rem (Windows ships stand-ins that exist but have no Python behind them).
+py -3 --version >nul 2>nul && (py -3 roblox_sniper.py %* & goto :end)
+python --version >nul 2>nul && (python roblox_sniper.py %* & goto :end)
 
 echo.
 echo   USER SNIPE needs Python 3.9 or newer, and it is not installed.

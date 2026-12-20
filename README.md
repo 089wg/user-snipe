@@ -39,9 +39,11 @@ A terminal tool that checks whether **Roblox usernames** are free. It uses the s
  6  random 4 letters          abcd
  7  random 3 letters+digits   a0b
  8  random 4 letters+digits   a0bc
- 9  4-6 digits (+1 letter)    48x32, 7316a
-10  4-6 digits only           48213, 7316
-11  everything above
+ 9  random 5 letters          abcde
+10  random 6 letters          abcdef
+11  random 5 letters+digits   a0bc1
+12  random 6 letters+digits   a0bc1d
+13  everything above
  0  quit
 ```
 
@@ -57,8 +59,7 @@ Run with options and it skips the menu and runs once.
 python roblox_sniper.py --mode words           one aesthetic words
 python roblox_sniper.py --mode combos          two-word combos
 python roblox_sniper.py --mode swap            both swap types
-python roblox_sniper.py --mode random --patterns 4l 4c
-python roblox_sniper.py --mode digits          both digit options
+python roblox_sniper.py --mode random --patterns 4l 5l 6c
 python roblox_sniper.py --wordfile mine.txt    add your own words (one per line)
 python roblox_sniper.py --hits-only            only print free names
 python roblox_sniper.py --max-len 12           longest two-word name

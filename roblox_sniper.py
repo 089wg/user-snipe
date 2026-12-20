@@ -9,7 +9,6 @@ Ctrl+C any time to stop and come back to the menu.
     python roblox_sniper.py                       menu
     python roblox_sniper.py --mode words          skip the menu, run once
     python roblox_sniper.py --mode swap           both swap types
-    python roblox_sniper.py --mode digits
     python roblox_sniper.py --mode random --patterns 4l 4c
     python roblox_sniper.py --wordfile mine.txt   add your own words (one per line)
 
@@ -26,10 +25,8 @@ Name types:
     combos      two aesthetic words joined  (lunarvelvet)
     swapwords   one word with a letter swapped for a digit   (m1rage)
     swapcombos  two words with a swap                        (noprom1ses)
-    3l / 4l     random letters
-    3c / 4c     random letters + digits, at least one digit
-    digits      4-6 characters, mostly digits with one letter (48x32)
-    numbers     4-6 digits only                              (48213)
+    3l 4l 5l 6l random letters                               (abcde)
+    3c 4c 5c 6c random letters + digits, at least one digit  (a0bc1)
 
 Optional: art.txt next to this script holds the text art shown on the
 start screen. Replace it with your own (only shown if the window is tall
@@ -72,7 +69,7 @@ LETTERS = "abcdefghijklmnopqrstuvwxyz"
 ALNUM = LETTERS + "0123456789"
 
 # Roblox rules: 3-20 chars, letters/digits/one underscore, no leading or
-# trailing underscore. All-digit names are only tried by the "numbers" option.
+# trailing underscore, can't be all digits.
 VALID = re.compile(r"^(?!_)(?!.*_.*_)(?!.*_$)[a-z0-9_]{3,20}$")
 
 AESTHETIC = """
@@ -307,33 +304,6 @@ def make_swap_combos(words: list[str], done: set[str], max_len: int):
     return nxt
 
 
-def make_numbers(done: set[str]):
-    """4-6 digits and nothing else (48213)."""
-    def nxt():
-        for _ in range(300):
-            name = "".join(secrets.choice("0123456789") for _ in range(random.randint(4, 6)))
-            if name not in done and VALID.match(name):
-                done.add(name)
-                return name
-        return None
-    return nxt
-
-
-def make_digits(done: set[str]):
-    """4-6 characters: digits with one letter (Roblox refuses all-digit names)."""
-    def nxt():
-        for _ in range(300):
-            n = random.randint(4, 6)
-            chars = [secrets.choice("0123456789") for _ in range(n)]
-            chars[secrets.randbelow(n)] = secrets.choice(LETTERS)
-            name = "".join(chars)
-            if name not in done and is_valid_shape(name):
-                done.add(name)
-                return name
-        return None
-    return nxt
-
-
 def make_random(patterns: list[str], done: set[str]):
     def build(p: str) -> str:
         n = int(p[0])
@@ -365,8 +335,10 @@ MENU = [
     ("4l", "random 4 letters", "abcd"),
     ("3c", "random 3 letters+digits", "a0b"),
     ("4c", "random 4 letters+digits", "a0bc"),
-    ("digits", "4-6 digits (+1 letter)", "48x32, 7316a"),
-    ("numbers", "4-6 digits only", "48213, 7316"),
+    ("5l", "random 5 letters", "abcde"),
+    ("6l", "random 6 letters", "abcdef"),
+    ("5c", "random 5 letters+digits", "a0bc1"),
+    ("6c", "random 6 letters+digits", "a0bc1d"),
 ]
 EVERYTHING = len(MENU) + 1
 
@@ -381,6 +353,9 @@ def show_menu(session: dict) -> None:
     print(f"   {GREY} 0  quit{RST}")
     print()
     print("  " + GREY + "pick one or more, separated by commas (example: 1,4,6)" + RST)
+    past = len(read_names(CHECKED))
+    if past:
+        print("  " + GREY + f"history: {past:,} names already checked, they won't be checked again" + RST)
     if session["runs"]:
         print()
         print("  " + GREY + f"this session: {session['checked']} checked · " + RST + GREEN + f"{len(session['hits'])} free" + RST)
@@ -427,13 +402,9 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
         makers["swap-word"] = make_swap_words(words, done)
     if "swapcombos" in chosen:
         makers["swap-combo"] = make_swap_combos(words, done, args.max_len)
-    patterns = [p for p in ("3l", "4l", "3c", "4c") if p in chosen]
+    patterns = [p for p in ("3l", "4l", "3c", "4c", "5l", "6l", "5c", "6c") if p in chosen]
     if patterns:
         makers["+".join(patterns)] = make_random(patterns, done)
-    if "digits" in chosen:
-        makers["digits"] = make_digits(done)
-    if "numbers" in chosen:
-        makers["numbers"] = make_numbers(done)
 
     kinds = list(makers)
     checked = free = 0
@@ -446,10 +417,28 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
     pending: tuple[str, str] | None = None  # a name being retried
     turn = 0
 
+    def draw() -> None:
+        """The live status line, always the last line on screen."""
+        if not COLOR:
+            return
+        mins = max((time.time() - started) / 60, 0.01)
+        sys.stdout.write(f"\r\033[K  {PURPLE}▸{RST} {GREY}searched{RST} {BOLD}{checked:,}{RST}"
+                         f"   {GREY}hits{RST} {BOLD}{GREEN}{free}{RST}"
+                         f"   {GREY}· ~{checked / mins:.0f}/min · {delay:.1f}s{RST}")
+        sys.stdout.flush()
+
+    def emit(msg: str) -> None:
+        """Prints a line above the status line, then redraws the status line."""
+        if COLOR:
+            sys.stdout.write("\r\033[K")
+        print(msg)
+        draw()
+
     print()
     print("  " + BOLD + PINK + "sniping" + RST + "  " + CYAN + ", ".join(kinds) + RST)
     print("  " + GREY + "ctrl+c to stop and go back to the menu" + RST)
     print()
+    draw()
 
     with HITS.open("a", encoding="utf-8") as hits, CHECKED.open("a", encoding="utf-8") as log:
         try:
@@ -463,7 +452,7 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                     name = makers[kind]()
                     if name is None:
                         kinds.remove(kind)
-                        print("  " + GREY + f"ran out of {kind} names" + RST)
+                        emit("  " + GREY + f"ran out of {kind} names" + RST)
                         continue
 
                 status, detail = check(name)
@@ -477,7 +466,7 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                         wait_for = min(max(float(detail), 5.0), 120.0)
                     except ValueError:
                         wait_for = backoff
-                    print(f"  {stamp}  {YELLOW}!{RST} {YELLOW}rate limited, waiting {wait_for:.0f}s, "
+                    emit(f"  {stamp}  {YELLOW}!{RST} {YELLOW}rate limited, waiting {wait_for:.0f}s, "
                           f"slowing to one check every {delay:.1f}s{RST}")
                     pending = (kind, name)
                     time.sleep(wait_for)
@@ -487,7 +476,7 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                     if detail != "network":
                         bad_run += 1
                         if bad_run >= 5:  # something's wrong; ease off instead of hammering
-                            print(f"  {stamp}  {YELLOW}!{RST} {YELLOW}lots of errors in a row, pausing 60s{RST}")
+                            emit(f"  {stamp}  {YELLOW}!{RST} {YELLOW}lots of errors in a row, pausing 60s{RST}")
                             delay = max(delay, 2.0)
                             bad_run = 0
                             time.sleep(60)
@@ -495,7 +484,7 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                     if tries[name] < 3:
                         pending = (kind, name)
                     if not args.hits_only:
-                        print(f"  {stamp}  {YELLOW}?{RST} {YELLOW}{name:<20}{detail}{RST}")
+                        emit(f"  {stamp}  {YELLOW}?{RST} {YELLOW}{name:<20}{detail}{RST}")
                     time.sleep(10 if detail == "network" else delay)
                     continue
 
@@ -509,9 +498,10 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                     session["hits"].append(name)
                     hits.write(f"{name}\t{kind}\t{datetime.now().isoformat(timespec='seconds')}\n")
                     hits.flush()
-                    print(f"  {stamp}  {BOLD}{GREEN}+ {name:<20}FREE{RST}  {GREY}({kind}){RST}\a")
+                    emit(f"  {stamp}  {BOLD}{GREEN}+ {name:<20}FREE{RST}  {GREY}({kind}){RST}\a")
                 elif not args.hits_only:
-                    print(f"  {stamp}  {DIM}{GREY}- {name:<20}{status}{RST}")
+                    emit(f"  {stamp}  {DIM}{GREY}- {name:<20}{status}{RST}")
+                draw()
                 if not args.fixed:
                     learned *= 0.995  # slowly forget the old limit and probe a little faster again
                     delay = max(args.min_delay, learned, delay * 0.97)
@@ -519,6 +509,8 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
         except KeyboardInterrupt:
             pass
 
+    if COLOR:
+        sys.stdout.write("\r\033[K")
     session["checked"] += checked
     session["runs"] += 1
     print()
@@ -544,8 +536,8 @@ def splash() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="USER SNIPE: checks whether Roblox usernames are free.")
-    ap.add_argument("--mode", choices=("all", "words", "combos", "swap", "random", "digits"), default="all")
-    ap.add_argument("--patterns", nargs="+", choices=("3l", "4l", "3c", "4c"), default=["3l", "4l", "3c", "4c"],
+    ap.add_argument("--mode", choices=("all", "words", "combos", "swap", "random"), default="all")
+    ap.add_argument("--patterns", nargs="+", choices=("3l", "4l", "3c", "4c", "5l", "6l", "5c", "6c"), default=list(("3l", "4l", "3c", "4c", "5l", "6l", "5c", "6c")),
                     help="random names to try (default: all four)")
     ap.add_argument("--wordfile", help="extra words, one per line (added to the built-in aesthetic list)")
     ap.add_argument("--max-len", type=int, default=14, help="longest two-word combo (default 14, max 20)")
@@ -578,8 +570,6 @@ def main() -> None:
             chosen.update(("swapwords", "swapcombos"))
         if args.mode in ("all", "random"):
             chosen.update(args.patterns)
-        if args.mode in ("all", "digits"):
-            chosen.update(("digits", "numbers"))
         show_banner()
         run(chosen, words, args, session)
         return
