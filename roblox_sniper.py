@@ -307,7 +307,7 @@ def read_hits() -> list[tuple[str, str, str]]:
 
 
 def old_taken(days: float) -> list[str]:
-    """Names last seen as taken at least `days` ago (names with no saved time count as old)."""
+    """Names last seen as taken at least `days` ago (names with no saved time are skipped)."""
     cutoff = datetime.now() - timedelta(days=days)
     out = []
     for name, (status, stamp) in read_history().items():
@@ -317,7 +317,7 @@ def old_taken(days: float) -> list[str]:
             when = datetime.fromisoformat(stamp) if stamp else None
         except ValueError:
             when = None
-        if when is None or when <= cutoff:
+        if when is not None and when <= cutoff:
             out.append(name)
     random.shuffle(out)
     return out
@@ -501,8 +501,9 @@ def show_menu(session: dict) -> None:
     print(f"   {PINK} t{RST}  {'word theme: ' + session['theme']:<26}{DIM}{GREY}press t to change ({', '.join(THEME_ORDER)}){RST}")
 
     past = len(read_names(CHECKED))
+    print()
+    print("  " + GREY + f"files saved in: {HERE}" + RST)
     if past or hits:
-        print()
         print("  " + GREY + f"history: {past:,} names checked (never rechecked) · {len(hits)} hits saved" + RST)
     if session["runs"]:
         print("  " + GREY + f"this session: {session['checked']} checked · " + RST + GREEN + f"{len(session['hits'])} free" + RST)
@@ -585,6 +586,10 @@ def ask_menu(session: dict) -> set[str] | None:
 def run(chosen: set[str], words: list[str], args, session: dict) -> None:
     """Checks names until Ctrl+C, then returns."""
     done = read_names(CHECKED) | read_names(HITS)
+    seen_run: set[str] = set()                  # every name sent for checking in this run
+    external: set[str] = set()                  # names another window logged since we started
+    hit_names = {n for n, _, _ in read_hits()}  # hits already saved
+    loops = 0
     makers = {}
     if "verify" in chosen:
         makers["verify"] = make_list(list(dict.fromkeys(n for n, _, _ in read_hits())))
@@ -632,7 +637,7 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
             segs.append(("   " + note, YELLOW))
         elif last_hit:
             segs.append(("   last: " + last_hit, GREEN))
-        room = shutil.get_terminal_size((80, 24)).columns - 4
+        room = shutil.get_terminal_size((80, 24)).columns - 8
         out, used = "", 0
         for text, color in segs:
             if used + len(text) > room:
@@ -666,6 +671,9 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
     with HITS.open("a", encoding="utf-8") as hits, CHECKED.open("a", encoding="utf-8") as log:
         try:
             while kinds:
+                loops += 1
+                if loops % 25 == 0:  # pick up names that another window has checked meanwhile
+                    external = read_names(CHECKED) | read_names(HITS)
                 if pending:
                     kind, name = pending
                     pending = None
@@ -677,6 +685,10 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                         kinds.remove(kind)
                         emit("  " + GREY + f"ran out of {kind} names" + RST)
                         continue
+                    if kind not in ("verify", "recheck"):
+                        if name in seen_run or name in external:  # never check a name twice
+                            continue
+                        seen_run.add(name)
 
                 status, detail = check(name)
                 stamp = GREY + datetime.now().strftime("%H:%M:%S") + RST
@@ -711,8 +723,11 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                     tries[name] = tries.get(name, 0) + 1
                     if tries[name] < 3:
                         pending = (kind, name)
+                        again = f"try {tries[name]} of 3, retrying"
+                    else:
+                        again = "try 3 of 3, skipping it"
                     if not args.hits_only:
-                        emit(f"  {stamp}  {YELLOW}?{RST} {YELLOW}{name:<20}{detail}{RST}")
+                        emit(f"  {stamp}  {YELLOW}?{RST} {YELLOW}{name:<20}{detail} · {again}{RST}")
                     time.sleep(10 if detail == "network" else delay)
                     continue
 
@@ -729,7 +744,10 @@ def run(chosen: set[str], words: list[str], args, session: dict) -> None:
                         emit(f"  {stamp}  {BOLD}{GREEN}✓ {name:<22}still free{RST}")
                     else:
                         emit(f"  {stamp}  {RED}✗ {name:<22}{status} now{RST}")
+                elif status == "free" and name in hit_names:
+                    emit(f"  {stamp}  {GREY}= {name:<22}free, already in hits.txt{RST}")
                 elif status == "free":
+                    hit_names.add(name)
                     free += 1
                     found.append(name)
                     last_hit = name

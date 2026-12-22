@@ -119,6 +119,10 @@ The start screen shows whatever is in `art.txt`. Replace it with your own art. I
 - Roblox can change its site or endpoint at any time, which could break the tool.
 - Changing a Roblox username costs Robux and has its own rules. Check Roblox's current policy.
 
+- **History lives in the tool's folder.** `checked.txt` and `hits.txt` sit next to the script, and the menu shows the folder they're saved in. If you download a new copy into a different folder, copy those two files across, or the new copy starts with an empty history and will check names again.
+- It never checks the same name twice in a run, and if you leave two windows open from the same folder, each skips what the other has already checked. Saved hits are never written twice.
+- The recheck tool (`c`) only rechecks names that have a saved time older than 14 days, so names checked before the time was saved are skipped.
+
 ## Disclaimer
 
 This project is not affiliated with, endorsed by or sponsored by Roblox Corporation. "Roblox" is a trademark of its owner. Automated checking may be against Roblox's Terms of Use, and accounts or IP addresses that make a lot of automated requests can be limited or blocked. Use it at your own risk, keep the request rate reasonable, and don't use it to harass anyone or to take names for the purpose of impersonation or reselling.
